@@ -14,6 +14,10 @@ public final class DisplayPacingTest {
                 new float[] {90f}, 1080, 2400) == -1, "keep the mode when none fits");
         check(DisplayPacing.preferredMode(new int[] {720}, new int[] {1600},
                 new float[] {60f}, 1080, 2400) == -1, "never change the resolution");
+        check(DisplayPacing.preferredMode(w, h, hz, 2712, 1220, true) == 0, "frame generation takes 120 Hz");
+        check(DisplayPacing.preferredMode(w, h, hz, 2712, 1220, false) == 2, "without it 60 Hz stays");
+        check(DisplayPacing.preferredMode(new int[] {1080, 1080}, new int[] {2400, 2400},
+                new float[] {60f, 90f}, 1080, 2400, true) == 0, "no 120 Hz mode falls back to 60 Hz");
         System.out.println("Display pacing tests passed.");
     }
 

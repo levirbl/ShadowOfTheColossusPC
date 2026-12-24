@@ -9,23 +9,36 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 
 namespace ps2x::android::hint
 {
-    // A game frame every other 60 Hz vblank: the rate the emulator holds.
-    inline constexpr int64_t kTargetNs = 33'333'333;
+    // A game frame at every 60 Hz vblank, or at every other one with the
+    // 30 fps cap. Asking for 30 fps without the cap keeps the clocks just
+    // high enough for 30: a frame that misses one vblank waits for the next.
+    inline constexpr int64_t kTargetNs = 16'666'667;
+    inline constexpr int64_t kCappedTargetNs = 33'333'333;
+    inline constexpr int64_t kLongestFrameNs = 4 * kCappedTargetNs;
+    inline std::atomic<int64_t> targetNs{kTargetNs};
+
+    inline void setCap30(bool capped)
+    {
+        targetNs.store(capped ? kCappedTargetNs : kTargetNs, std::memory_order_relaxed);
+    }
 
     struct Api
     {
         using GetManager = void *(*)();
         using Create = void *(*)(void *, const int32_t *, size_t, int64_t);
         using Report = int (*)(void *, int64_t);
+        using Update = int (*)(void *, int64_t);
         void *manager = nullptr;
         Create create = nullptr;
         Report report = nullptr;
+        Update update = nullptr;
     };
 
     inline const Api &api()
@@ -42,6 +55,7 @@ namespace ps2x::android::hint
             const auto getManager = reinterpret_cast<Api::GetManager>(dlsym(library, "APerformanceHint_getManager"));
             result.create = reinterpret_cast<Api::Create>(dlsym(library, "APerformanceHint_createSession"));
             result.report = reinterpret_cast<Api::Report>(dlsym(library, "APerformanceHint_reportActualWorkDuration"));
+            result.update = reinterpret_cast<Api::Update>(dlsym(library, "APerformanceHint_updateTargetWorkDuration"));
             if (getManager && result.create && result.report)
                 result.manager = getManager();
             return result;
@@ -60,6 +74,8 @@ namespace ps2x::android::hint
     {
         thread_local void *session = nullptr;
         thread_local bool tried = false;
+        thread_local int64_t sessionTarget = 0;
+        const int64_t target = targetNs.load(std::memory_order_relaxed);
         if (!tried)
         {
             tried = true;
@@ -67,9 +83,12 @@ namespace ps2x::android::hint
             if (calls.manager)
             {
                 const int32_t tid = static_cast<int32_t>(gettid());
-                session = calls.create(calls.manager, &tid, 1, kTargetNs);
+                session = calls.create(calls.manager, &tid, 1, target);
+                sessionTarget = target;
             }
         }
+        if (session && sessionTarget != target && api().update && api().update(session, target) == 0)
+            sessionTarget = target;
         if (session && workNs > 0)
             api().report(session, workNs);
     }
@@ -97,7 +116,7 @@ namespace ps2x::android::hint
         {
             const int64_t work = now - previous - idleNs();
             // A pause, a load or a menu is not frame work.
-            if (work > 0 && now - previous < 4 * kTargetNs)
+            if (work > 0 && now - previous < kLongestFrameNs)
                 reportWork(work);
         }
         idleNs() = 0;

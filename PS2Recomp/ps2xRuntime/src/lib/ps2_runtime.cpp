@@ -13,6 +13,7 @@
 #if defined(__ANDROID__)
 #include "native/native_backend.h"
 #include "runtime/ps2_android_runtime.h"
+#include "android_fast_cores.h"
 #include "android_hud_status.h"
 #include "../../platform/android/raylib_presentation.h"
 #include <EGL/egl.h>
@@ -3490,6 +3491,9 @@ void PS2Runtime::run()
     auto runGuest = [&]()
     {
         ThreadNaming::SetCurrentThreadName("GameThread");
+#if defined(__ANDROID__)
+        ps2x::android::preferFastCores();
+#endif
 #if defined(__vita__) && defined(PS2X_VITA_SDL2_SHIM)
         // Cores 0 and 1: the native renderer's render thread has core 2.
         sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_0 | SCE_KERNEL_CPU_MASK_USER_1);

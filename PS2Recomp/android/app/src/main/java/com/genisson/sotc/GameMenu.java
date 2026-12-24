@@ -446,6 +446,7 @@ final class GameMenu {
 
     private void setOption(GameOptions.Option option, float value) {
         options.set(option, value);
+        if (option == FRAME_GENERATION) activity.setFrameGeneration(value >= .5f);
         if (presetButton != null) {
             String[] profiles = strings(R.array.game_profiles);
             presetButton.setText(LauncherScreen.optionValue(labels, text(R.string.game_preset),

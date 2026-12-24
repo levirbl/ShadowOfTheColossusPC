@@ -5291,6 +5291,7 @@ float4 main(float4 vUV : TEXCOORD0, uniform sampler2D uSrc, uniform sampler2D uS
             }
             if (lock.owns_lock())
                 lock.unlock();
+            ps2x::android::hint::setCap30(native_renderer::tuning().frameCap30);
             ps2x::android::hint::reportFrame(); // the game thread's frame
 #endif
         }

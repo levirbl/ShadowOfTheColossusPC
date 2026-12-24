@@ -84,7 +84,9 @@ public final class NativeGameActivity extends NativeActivity {
     private SharedPreferences displayPreferences;
     private float surfaceAspect = 16f / 9f;
     private DisplayManager displays;
+    private SurfaceHolder gameSurface;
     private boolean refreshRateSupported;
+    private boolean frameGeneration;
     private final DisplayManager.DisplayListener refreshListener = new DisplayManager.DisplayListener() {
         @Override public void onDisplayAdded(int id) {}
         @Override public void onDisplayRemoved(int id) {}
@@ -160,6 +162,9 @@ public final class NativeGameActivity extends NativeActivity {
             // A previous runner draws its own counter and messages.
         }
         GameOptions options = new GameOptions(this, rendererBridge);
+        float[] optionValues = options.values();
+        frameGeneration = optionValues != null
+                && optionValues[GameOptions.Option.FRAME_GENERATION.ordinal()] >= .5f;
         super.onCreate(state);
         gameAttached = true;
         refreshRateSupported = options.supported();
@@ -437,7 +442,8 @@ public final class NativeGameActivity extends NativeActivity {
         WindowManager.LayoutParams params = window.getAttributes();
         params.layoutInDisplayCutoutMode = cutoutMode();
         // A 90-144 Hz panel would show each game picture several times and
-        // keep the GPU and display at full rate. 60 Hz is enough.
+        // keep the GPU and display at full rate. 60 Hz is enough, unless
+        // frame generation has a picture for the refreshes in between.
         params.preferredDisplayModeId = preferredDisplayMode();
         window.setAttributes(params);
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false);
@@ -461,7 +467,7 @@ public final class NativeGameActivity extends NativeActivity {
             rates[i] = modes[i].getRefreshRate();
         }
         int index = DisplayPacing.preferredMode(widths, heights, rates,
-                current.getPhysicalWidth(), current.getPhysicalHeight());
+                current.getPhysicalWidth(), current.getPhysicalHeight(), frameGeneration);
         return index < 0 ? 0 : modes[index].getModeId();
     }
 
@@ -514,15 +520,34 @@ public final class NativeGameActivity extends NativeActivity {
     @Override public void surfaceCreated(SurfaceHolder holder) {
         Rect frame = holder.getSurfaceFrame();
         updateSurfaceAspect(frame.width(), frame.height());
-        if (Build.VERSION.SDK_INT >= 30) {
-            try {
-                holder.getSurface().setFrameRate(DisplayPacing.GAME_HZ,
-                        android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
-            } catch (RuntimeException ignored) {
-                // The display mode request above still applies.
-            }
-        }
+        gameSurface = holder;
+        requestSurfaceRate();
         super.surfaceCreated(holder);
+    }
+
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        gameSurface = null;
+        super.surfaceDestroyed(holder);
+    }
+
+    private void requestSurfaceRate() {
+        if (Build.VERSION.SDK_INT < 30 || gameSurface == null) return;
+        try {
+            gameSurface.getSurface().setFrameRate(DisplayPacing.targetHz(frameGeneration),
+                    android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+        } catch (RuntimeException ignored) {
+            // The display mode request still applies.
+        }
+    }
+
+    /** The menu switched frame generation during play. */
+    void setFrameGeneration(boolean enabled) {
+        if (frameGeneration == enabled) return;
+        frameGeneration = enabled;
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.preferredDisplayModeId = preferredDisplayMode();
+        getWindow().setAttributes(params);
+        requestSurfaceRate();
     }
 
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
