@@ -89,6 +89,35 @@ namespace desktop_video
         return consecutive && swaps >= 2 && period > 0.0 && period <= 0.080 ? swaps / 2 : 0;
     }
 
+    struct InterpolationSize
+    {
+        int motionWidth, motionHeight; // the pixels the motion search steps in
+        int width, height;             // the generated picture
+
+        bool operator==(const InterpolationSize &) const = default;
+    };
+
+    // A picture drawn at a high render scale has far more pixels than the
+    // window shows. The generated one needs no more than the window has, and
+    // the motion search no more lines than the game's picture at 2x: its cost
+    // grows with the area, while its fixed reach in pixels covers less of it.
+    constexpr InterpolationSize interpolationSize(int width, int height, int windowWidth, int windowHeight)
+    {
+        constexpr int kMotionLines = 896;
+        InterpolationSize size{width, height, width, height};
+        if (height > kMotionLines)
+        {
+            size.motionWidth = std::max(1, static_cast<int>(static_cast<int64_t>(width) * kMotionLines / height));
+            size.motionHeight = kMotionLines;
+        }
+        if (windowWidth > 0 && windowHeight > 0)
+        {
+            size.width = std::min(width, windowWidth);
+            size.height = std::min(height, windowHeight);
+        }
+        return size;
+    }
+
     constexpr bool presentationStalled(uint64_t durationUs) { return durationUs >= 100000u; }
 
     void updatePresentation(bool vsync, bool cap30, bool frameGeneration, bool visible);

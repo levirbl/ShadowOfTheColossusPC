@@ -190,6 +190,14 @@ int main()
     assert(readySharedSpare(inUse, 1, 0, 640, 480, reusable) == -1);
     std::puts("PASS: shared frame spare skips published, leased and pending slots");
 
+    using desktop_video::InterpolationSize;
+    using desktop_video::interpolationSize;
+    // Up to 2x on a phone panel nothing changes.
+    static_assert(interpolationSize(512, 448, 2712, 1220) == InterpolationSize{512, 448, 512, 448});
+    static_assert(interpolationSize(1024, 896, 2712, 1220) == InterpolationSize{1024, 896, 1024, 896});
+    // 4x: the search keeps its 2x cost and the picture stops at the panel.
+    static_assert(interpolationSize(2048, 1792, 2712, 1220) == InterpolationSize{1024, 896, 2048, 1220});
+    static_assert(interpolationSize(2048, 1792, 0, 0) == InterpolationSize{1024, 896, 2048, 1792});
     using desktop_video::midpointHold;
     static_assert(midpointHold(2, 1.0 / 60.0, true) == 1); // 60 on 120 Hz
     static_assert(midpointHold(2, 1.0 / 50.0, true) == 1); // 50 on 100 Hz

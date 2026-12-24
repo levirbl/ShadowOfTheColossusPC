@@ -594,19 +594,22 @@ Texture2D interpolate(Texture2D previous, Texture2D current)
         !midpointShader.initialize(kFrameMidpointFragment, "frame generation resolve", true))
         return {};
 
-    const int columns = (current.width + 15) / 16, rows = (current.height + 15) / 16;
-    if (midpointFrame.width != current.width || midpointFrame.height != current.height)
+    const InterpolationSize wanted = interpolationSize(current.width, current.height, GetRenderWidth(), GetRenderHeight());
+    const int columns = (wanted.motionWidth + 15) / 16, rows = (wanted.motionHeight + 15) / 16;
+    if (midpointFrame.width != wanted.width || midpointFrame.height != wanted.height ||
+        motionField.width != columns || motionField.height != rows)
     {
         midpointFrame.release();
         motionField.release();
     }
-    if (!motionField.prepare(columns, rows) || !midpointFrame.prepare(current.width, current.height))
+    if (!motionField.prepare(columns, rows) || !midpointFrame.prepare(wanted.width, wanted.height))
         return {};
     motionField.setFilter(TEXTURE_FILTER_BILINEAR);
     midpointFrame.setFilter(TEXTURE_FILTER_BILINEAR);
 
-    const float size[] = {static_cast<float>(current.width), static_cast<float>(current.height)};
-    const Rectangle source{0, 0, size[0], size[1]};
+    // Both passes measure the motion in the search's pixels.
+    const float size[] = {static_cast<float>(wanted.motionWidth), static_cast<float>(wanted.motionHeight)};
+    const Rectangle source{0, 0, static_cast<float>(current.width), static_cast<float>(current.height)};
     const auto drawTo = [&](const BuiltinShader &program, const Target &target, bool resolve) {
         BeginTextureMode(target.frame);
         BeginShaderMode(program.shader);
