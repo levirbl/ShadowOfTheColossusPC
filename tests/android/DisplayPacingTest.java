@@ -1,5 +1,6 @@
 package com.genisson.sotc;
 
+/** Display mode choice with and without frame generation. */
 public final class DisplayPacingTest {
     public static void main(String[] args) {
         int[] w = {2712, 2712, 2712, 2712, 1220};
